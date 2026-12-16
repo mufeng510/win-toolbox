@@ -13,6 +13,7 @@ pub fn build_registry() -> ToolRegistry {
     registry.register(Box::new(tool_classic_menu::ClassicMenuTool));
     registry.register(Box::new(tool_flatten::FlattenTool));
     registry.register(Box::new(tool_image_merge::ImageMergeTool));
+    registry.register(Box::new(tool_image_compress::ImageCompressTool));
     registry
 }
 
@@ -33,6 +34,7 @@ mod tests {
                 "classic-menu",
                 "folder-flatten",
                 "image-merge",
+                "image-compress",
             ]
         );
     }
@@ -47,6 +49,7 @@ mod tests {
             ("classic-menu", 0),
             ("folder-flatten", 2),
             ("image-merge", 0),
+            ("image-compress", 3),
         ];
         for (id, count) in expected {
             let tool = registry.get(id).expect("工具未注册");

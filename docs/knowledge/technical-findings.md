@@ -35,3 +35,18 @@
 - **日期**：2026-11-22
 - **适用范围**：需要「选中多个文件 → 右键 → 一次拿到全部路径」的工具
 - **结论**：官方只定义 `MultiSelectModel`（Single/Player/Document）语义，未承诺命令行一次收到所有路径；`%*` + Player 对非打包 exe 行为不一致。因此 `image-merge` 采用 GUI 多选入口，不做右键多选。
+
+## 图片重编码的颜色保真要点
+
+- **来源**：`image` 0.25.10 源码核实（`codecs/jpeg/encoder.rs`、`codecs/png.rs`、`io/encoder.rs`、`codecs/jpeg/decoder.rs`）+ `tool-image-compress` 本机实测
+- **日期**：2026-12-16
+- **适用范围**：所有解码后重新编码图片的工具（`image-compress`、`image-merge`、`heic-to-jpg`）
+- **结论**：
+  - `image` 0.25 的 JPEG / PNG 编码器原生实现了 `ImageEncoder::set_icc_profile` / `set_exif_metadata`；解码器通过 `ImageDecoder::icc_profile()` / `exif_metadata()` 取回。重编码时必须成对保留，否则会偏色（ICC 丢失）或图片被旋转（EXIF Orientation 丢失）。
+  - `zune-jpeg` 的 `exif()` 返回**不带** `Exif\0\0` 前缀的 TIFF 数据，而 `JpegEncoder::set_exif_metadata` 会自己加前缀，因此可以原样往返。
+  - PNG 是无损格式：最大压缩仍超过目标时只能缩小分辨率，不能靠调色板量化（会明显掉色）；JPEG 则先在质量区间二分查找，质量到下限再缩分辨率。
+  - PNG 16 位图必须按 `Rgb16` / `Rgba16` 编码，不能先 `to_rgb8()`，否则色深量化会产生色带。
+  - 缩放使用 Lanczos3；不做灰度化或色彩空间转换，是「不偏色」的最短路径。
+  - ICC 头部 16..20 字节是数据色彩空间签名：源 ICC 与输出像素色彩空间不一致时（如 CMYK 配置 + RGB 输出）必须丢弃，否则查看器会按错误配置解释而偏色。
+  - `image` 0.25 的 `ImageDecoder` 没有统一的动画/多帧检测；对 GIF、TIFF、ICO、DDS、动画 WebP、APNG 等容器保守处理：即使勾选删除原图也保留源文件。
+

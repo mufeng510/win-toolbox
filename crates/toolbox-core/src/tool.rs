@@ -14,6 +14,9 @@ pub enum MenuLocation {
     DirectoryBackground,
     /// 右键文件：HKCU\Software\Classes\*\shell
     File,
+    /// 右键图片文件：HKCU\Software\Classes\SystemFileAssociations\image\shell
+    /// 只出现在图片类型上，避免给所有文件都加菜单。
+    ImageFile,
 }
 
 impl MenuLocation {
@@ -22,6 +25,7 @@ impl MenuLocation {
             Self::Directory => r"Software\Classes\Directory\shell",
             Self::DirectoryBackground => r"Software\Classes\Directory\Background\shell",
             Self::File => r"Software\Classes\*\shell",
+            Self::ImageFile => r"Software\Classes\SystemFileAssociations\image\shell",
         }
     }
 }

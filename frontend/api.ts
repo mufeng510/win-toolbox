@@ -14,8 +14,8 @@ import { invoke } from "@tauri-apps/api/core";
 /* 类型定义（与后端返回对齐）                                          */
 /* ------------------------------------------------------------------ */
 
-/** 右键菜单注册位置：directory | directory_background | file */
-export type MenuLocation = "directory" | "directory_background" | "file";
+/** 右键菜单注册位置：directory | directory_background | file | image_file */
+export type MenuLocation = "directory" | "directory_background" | "file" | "image_file";
 
 /** 传给 exe 的路径参数形式：%V | %1 */
 export type MenuArg = "path_v" | "path1";
@@ -102,6 +102,13 @@ export interface ImageMergeConfig {
   delete_sources: boolean;
 }
 
+/** 图片压缩：目标大小（MB）、是否递归、是否删除原图。 */
+export interface ImageCompressConfig {
+  max_size_mb: number;
+  recursive: boolean;
+  delete_source: boolean;
+}
+
 /**
  * get_config() / set_config() 的顶层结构，按工具 id 分节
  * （与 Rust config::tool_section / set_tool_section 一致）。
@@ -111,6 +118,7 @@ export interface AppConfig {
   "heic-to-jpg"?: Partial<HeicToJpgConfig> & Record<string, unknown>;
   "folder-flatten"?: Partial<FlattenConfig> & Record<string, unknown>;
   "image-merge"?: Partial<ImageMergeConfig> & Record<string, unknown>;
+  "image-compress"?: Partial<ImageCompressConfig> & Record<string, unknown>;
   [key: string]: unknown;
 }
 

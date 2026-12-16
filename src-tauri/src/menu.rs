@@ -29,6 +29,7 @@ fn loc_str(loc: MenuLocation) -> &'static str {
         MenuLocation::Directory => "directory",
         MenuLocation::DirectoryBackground => "directory_background",
         MenuLocation::File => "file",
+        MenuLocation::ImageFile => "image_file",
     }
 }
 
@@ -108,17 +109,16 @@ fn install_one(entry: &VerbEntry) -> Result<String, String> {
     let (cmd, _) = hkcu
         .create_subkey(&cmd_path)
         .map_err(|e| format!("创建 HKCU\\{cmd_path} 失败: {e}"))?;
-    cmd.set_value(
-        "",
-        &format!(
-            "\"{exe}\" --tool {} --path {}",
-            entry.tool_id,
-            entry.verb.arg.as_str()
-        ),
-    )
-    .map_err(|e| format!("写入命令失败: {e}"))?;
+    cmd.set_value("", &command_template(&exe, &entry.tool_id, entry.verb.arg))
+        .map_err(|e| format!("写入命令失败: {e}"))?;
 
     Ok(format!("已安装: {}（{}）", entry.verb.label, loc_str(entry.verb.location)))
+}
+
+/// 菜单命令模板。可执行文件与路径占位符都必须加引号：
+/// 资源管理器替换 %1 / %V 时不会自动加引号，含空格的路径否则会被拆成多个参数。
+fn command_template(exe: &str, tool_id: &str, arg: MenuArg) -> String {
+    format!("\"{exe}\" --tool {tool_id} --path \"{}\"", arg.as_str())
 }
 
 #[cfg(windows)]
@@ -134,6 +134,7 @@ fn uninstall_stale(id: &str) {
         MenuLocation::Directory,
         MenuLocation::DirectoryBackground,
         MenuLocation::File,
+        MenuLocation::ImageFile,
     ] {
         delete_tree(&key_base(loc, id));
     }
@@ -212,4 +213,32 @@ pub fn install_all() -> Result<Vec<String>, String> {
 
 pub fn uninstall_all() -> Result<Vec<String>, String> {
     uninstall_menus(all_ids())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_template_quotes_exe_and_path_placeholder() {
+        let command = command_template(
+            r"C:\Program Files\win-toolbox.exe",
+            "image-compress",
+            MenuArg::Path1,
+        );
+        assert_eq!(
+            command,
+            r#""C:\Program Files\win-toolbox.exe" --tool image-compress --path "%1""#
+        );
+    }
+
+    #[test]
+    fn verb_ids_are_stable_and_unique() {
+        let ids: Vec<String> = entries().into_iter().map(|entry| entry.id).collect();
+        let unique: std::collections::HashSet<&String> = ids.iter().collect();
+        assert_eq!(ids.len(), unique.len(), "菜单 id 必须唯一：{ids:?}");
+        assert!(ids
+            .iter()
+            .any(|id| id == "win-toolbox.image-compress.image_file.path1"));
+    }
 }

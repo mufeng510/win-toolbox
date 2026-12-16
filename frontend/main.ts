@@ -13,6 +13,7 @@ import {
   type HashAlgorithm,
   type HashRenameConfig,
   type HeicToJpgConfig,
+  type ImageCompressConfig,
   type ImageMergeConfig,
   type MenuLocation,
   type MenuStatusItem,
@@ -55,6 +56,7 @@ function locationLabel(location: MenuLocation): string {
     directory: "文件夹右键",
     directory_background: "文件夹空白处",
     file: "文件右键",
+    image_file: "图片文件右键",
   };
   return map[location] ?? location;
 }
@@ -148,6 +150,18 @@ function imageMergeConfig(): ImageMergeConfig {
   return { quality, overlap, delete_sources: raw?.delete_sources ?? true };
 }
 
+function imageCompressConfig(): ImageCompressConfig {
+  const raw = state.config["image-compress"] as Partial<ImageCompressConfig> | undefined;
+  const mb = raw?.max_size_mb;
+  const max_size_mb =
+    typeof mb === "number" && Number.isFinite(mb) && mb > 0 ? Math.round(mb * 10) / 10 : 3;
+  return {
+    max_size_mb,
+    recursive: raw?.recursive ?? false,
+    delete_source: raw?.delete_source ?? false,
+  };
+}
+
 /** 组装 run_tool 的 options；键名即后端约定的原始键名，不在此做重命名。 */
 function toolOptions(toolId: string): Record<string, unknown> {
   if (toolId === "hash-rename") {
@@ -165,6 +179,14 @@ function toolOptions(toolId: string): Record<string, unknown> {
   if (toolId === "image-merge") {
     const c = imageMergeConfig();
     return { quality: c.quality, overlap: c.overlap, delete_sources: c.delete_sources };
+  }
+  if (toolId === "image-compress") {
+    const c = imageCompressConfig();
+    return {
+      max_size_mb: c.max_size_mb,
+      recursive: c.recursive,
+      delete_source: c.delete_source,
+    };
   }
   return {};
 }
@@ -395,12 +417,34 @@ function settingsMarkup(tool: ToolInfo): string {
         </label>
       </div>`;
   }
+  if (tool.id === "image-compress") {
+    const c = imageCompressConfig();
+    return `
+      <div class="settings-inner">
+        <label class="field">
+          <span class="field-label">目标大小（MB）</span>
+          <input class="input" type="number" min="0.1" max="1024" step="0.1"
+            data-tool="image-compress" data-setting="max_size_mb" data-decimal="true" value="${c.max_size_mb}" />
+          <span class="muted">1 MB = 1024 KB。超过目标时先降 JPEG 质量，仍超标再等比缩小。</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" data-tool="image-compress" data-setting="recursive" ${c.recursive ? "checked" : ""} />
+          <span>递归处理子文件夹</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" data-tool="image-compress" data-setting="delete_source" ${c.delete_source ? "checked" : ""} />
+          <span>压缩成功后删除原图，不可恢复（默认保留）</span>
+        </label>
+      </div>`;
+  }
   return `<p class="muted settings-note">此工具在下方「系统设置 · 经典右键菜单」区操作。</p>`;
 }
 
-/** 运行按钮文案：图片合并走多选对话框，按钮直接说明动作。 */
+/** 运行按钮文案：需要先选文件的工具直接说明动作。 */
 function runButtonLabel(toolId: string): string {
-  return toolId === "image-merge" ? "选择图片并合并" : "运行";
+  if (toolId === "image-merge") return "选择图片并合并";
+  if (toolId === "image-compress") return "压缩图片/文件夹";
+  return "运行";
 }
 
 function renderTools(): void {
@@ -428,6 +472,10 @@ function renderTools(): void {
       const targetValue = escapeHtml(state.targetPaths.get(tool.id) ?? "");
       // 图片合并的图片路径来自多选对话框，不显示目标路径输入框与「浏览」按钮。
       const isImageMerge = tool.id === "image-merge";
+      const targetPlaceholder =
+        tool.id === "image-compress"
+          ? "可留空：运行时弹出图片多选；也可填写或浏览文件夹"
+          : "选择或输入文件夹，留空由后端提示";
       const targetMarkup = isImageMerge
         ? ""
         : `
@@ -436,7 +484,7 @@ function renderTools(): void {
             <div class="input-row">
               <input id="target-${escapeHtml(tool.id)}" class="input" type="text"
                 data-role="target" value="${targetValue}"
-                placeholder="选择或输入文件夹，留空由后端提示" />
+                placeholder="${escapeHtml(targetPlaceholder)}" />
               <button class="btn btn-ghost" data-action="browse" title="浏览文件夹">浏览</button>
             </div>
           </div>`;
@@ -478,6 +526,10 @@ async function onRun(card: HTMLElement, toolId: string, button: HTMLButtonElemen
   // 图片合并的图片路径来自多选对话框，不走「目标路径」输入框。
   if (toolId === "image-merge") {
     await runImageMerge(scope, button);
+    return;
+  }
+  if (toolId === "image-compress") {
+    await runImageCompress(card, scope, button);
     return;
   }
 
@@ -553,6 +605,73 @@ async function runImageMerge(scope: string, button: HTMLButtonElement): Promise<
   }
 }
 
+/**
+ * 批量图片压缩：目标路径为空时弹出图片多选，否则直接处理输入的路径（文件或文件夹）。
+ * 删除原图是不可逆操作，只有勾选时才弹确认框。
+ */
+async function runImageCompress(
+  card: HTMLElement,
+  scope: string,
+  button: HTMLButtonElement,
+): Promise<void> {
+  const input = card.querySelector<HTMLInputElement>('[data-role="target"]');
+  const target = input?.value.trim() ?? "";
+
+  let paths: string[] | null = null;
+  if (!target) {
+    const dialogOptions: OpenDialogOptions & { directory: false; multiple: true } = {
+      multiple: true,
+      directory: false,
+      filters: [
+        {
+          name: "图片",
+          extensions: ["jpg", "jpeg", "png", "bmp", "webp", "gif", "tif", "tiff", "ico"],
+        },
+      ],
+      title: "选择要压缩的图片（可多选）",
+    };
+    try {
+      const selected = await open(dialogOptions);
+      if (selected === null) return; // 用户取消，静默返回
+      paths = selected;
+    } catch {
+      showBanner("文件选择对话框不可用，请检查 plugin-dialog 配置");
+      return;
+    }
+    if (paths.length === 0) return;
+  }
+
+  const config = imageCompressConfig();
+  if (config.delete_source) {
+    const confirmed = await confirmDialog({
+      title: "确认压缩并删除原图",
+      bodyHtml: `将把图片压到 <b>${config.max_size_mb} MB</b> 以内，成功后<b>删除原图，此操作不可恢复</b>。<br>
+        建议先不勾选删除，确认压缩结果无误后再清理原图。`,
+      confirmText: "确认压缩并删除",
+      danger: true,
+    });
+    if (!confirmed) return;
+  }
+
+  button.disabled = true;
+  button.textContent = "运行中…";
+  try {
+    const res = await api.runTool("image-compress", target || paths![0], {
+      ...toolOptions("image-compress"),
+      ...(paths ? { paths } : {}),
+    });
+    if (!res.ok) {
+      pushReport(false, scope, `调用失败：${res.error}`, []);
+    } else {
+      pushReport(res.data.ok, scope, res.data.message, res.data.details);
+    }
+  } finally {
+    button.disabled = false;
+    button.textContent = runButtonLabel("image-compress");
+    renderReports();
+  }
+}
+
 function bindToolsEvents(): void {
   const grid = el("tools-grid");
 
@@ -607,7 +726,10 @@ function bindToolsEvents(): void {
       section[setting] = Number(node.value);
     } else if (node instanceof HTMLInputElement && node.type === "number") {
       const value = Number(node.value);
-      section[setting] = Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+      // 目标大小这类字段允许小数；其它整数字段（如重叠像素）仍然取整。
+      const decimal = node.dataset.decimal === "true";
+      section[setting] =
+        Number.isFinite(value) && value >= 0 ? (decimal ? value : Math.floor(value)) : 0;
     }
     void saveConfig();
   });

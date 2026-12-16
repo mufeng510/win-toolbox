@@ -92,7 +92,14 @@ pub fn run_tool(id: String, target: Option<String>, options: Value) -> ToolRepor
     };
 
     let target = target.filter(|s| !s.trim().is_empty()).map(PathBuf::from);
-    if target.is_none() && id != "classic-menu" {
+    // 有些工具（image-merge / image-compress）从 options.paths 拿路径，
+    // 此时 target 只是第一个路径的占位，不应因为为空而拒绝调用。
+    let has_paths = options
+        .get("paths")
+        .and_then(|value| value.as_array())
+        .map(|paths| !paths.is_empty())
+        .unwrap_or(false);
+    if target.is_none() && !has_paths && id != "classic-menu" {
         return ToolReport::fail("请先选择或输入目标文件夹。");
     }
 

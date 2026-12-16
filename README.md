@@ -19,6 +19,7 @@
 | `classic-menu` | 恢复 Windows 11 经典右键菜单 | 无（系统设置） | 双 CLSID 方案，HKCU、免管理员、可一键还原 |
 | `folder-flatten` | 文件夹平铺 | 文件夹 / 文件夹空白处 | 把直接子文件夹里的文件移到本文件夹，重名自动加 `(1)`、`(2)` 绝不覆盖；移动后删除空子文件夹，只处理一层 |
 | `image-merge` | 合并切片图片 | 无（GUI 多选） | 多选被切成上下两半的图片，按文件名排序两两合并；宽度必须一致，输出到第一张图所在文件夹并删除原图 |
+| `image-compress` | 批量图片压缩 | 文件夹 / 文件夹空白处 / 图片文件 | 把图片或目录里的图片压到指定大小（如 3 MB）以内：JPEG 优先降质量、必要时等比缩小；保留 ICC 与 EXIF 方向，输出「原名_压缩」绝不覆盖 |
 
 ## 目录结构
 
@@ -33,7 +34,8 @@ win-toolbox/
 │   ├── tool-heic2jpg/         # Rust 版 HEIC 转换
 │   ├── tool-classic-menu/     # 经典菜单开关（Windows only）
 │   ├── tool-flatten/          # 文件夹平铺
-│   └── tool-image-merge/      # 切片图片合并
+│   ├── tool-image-merge/      # 切片图片合并
+│   └── tool-image-compress/   # 批量图片压缩
 └── src-tauri/                 # Tauri 外壳：命令、分流、菜单管理器
 ```
 
@@ -74,12 +76,14 @@ powershell -ExecutionPolicy Bypass -File scripts\cargo.ps1 run -p tool-heic2jpg 
 
 - `folder-flatten`：临时目录含 2 个有文件的子目录（其中一个与主目录有同名 `a.txt`）、1 个空目录、1 个带嵌套目录的子目录 → 3 个文件移动成功、`a.txt` 自动变为 `a (1).txt` 且内容正确、3 个空目录删除、嵌套目录及其文件原样保留。
 - `image-merge`：把一张 700×476 的 JPG 切成两张 700×238 的切片 → 输出 `01-top_合并.jpg`（700×476、JPEG），输出到第一张图所在文件夹，两张原图按预期删除。
+- `image-compress`：把 5 张 2.38–3.55 MB 的 PNG 复制到临时目录，目标 3 MB → 4 张成功（2.93 / 3.00 / 3.00 / 2.81 MB，均 ≤ 3 MB，其中 1 张等比缩小），1 张已达标跳过；源文件保留，输出为「原名_压缩.png」。
 
 无界面调用加 `--quiet` / `-q` 可不弹消息框、只把结果写到终端，便于脚本与测试；GUI 和右键菜单入口不受影响：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\cargo.ps1 run --bin win-toolbox -- --tool folder-flatten --path <目录> --quiet
 powershell -ExecutionPolicy Bypass -File scripts\cargo.ps1 run --bin win-toolbox -- --tool image-merge --path <图1> --path <图2> --quiet
+powershell -ExecutionPolicy Bypass -File scripts\cargo.ps1 run --bin win-toolbox -- --tool image-compress --path <图片或目录> --quiet
 ```
 
 ## 右键菜单

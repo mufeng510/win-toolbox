@@ -10,6 +10,7 @@ const HELP: &str = "win-toolbox\n\n\
   （无参数）              打开工具箱主界面\n\
   --tool <id> --path <p>  运行指定工具（右键菜单使用）\n\
   --tool image-merge --path a.png --path b.png  合并两张切片图片（可传多个 --path）\n\
+  --tool image-compress --path <图片或目录>  把图片压到目标大小（可传多个 --path）\n\
   --install-menus         安装全部右键菜单\n\
   --uninstall-menus       卸载全部右键菜单\n\
   --quiet / -q            不弹消息框，结果只输出到终端（脚本/测试用）
@@ -79,9 +80,9 @@ pub fn headless(args: &[String]) -> Result<ToolReport> {
 
     let section = config::tool_section(&tool_id)?;
     let mut options = commands::normalize_options(&tool_id, &section);
-    // image-merge 的路径由 GUI 多选放进 options.paths；命令行用多个 --path
-    // 走同一条核心逻辑，便于真实图片验证。
-    if tool_id == "image-merge" {
+    // image-merge / image-compress 的路径由 GUI 多选放进 options.paths；
+    // 命令行用多个 --path 走同一条核心逻辑，便于真实图片验证。
+    if tool_id == "image-merge" || tool_id == "image-compress" {
         let paths = values_after(args, "--path");
         if !paths.is_empty() {
             if let Some(map) = options.as_object_mut() {

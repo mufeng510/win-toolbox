@@ -25,6 +25,7 @@ tool-heic2jpg = { workspace = true }
 tool-classic-menu = { workspace = true }
 tool-flatten = { workspace = true }
 tool-image-merge = { workspace = true }
+tool-image-compress = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 

@@ -4569,6 +4569,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tool-image-compress"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "serde_json",
+ "toolbox-core",
+]
+
+[[package]]
 name = "tool-image-merge"
 version = "0.1.0"
 dependencies = [
@@ -5097,6 +5106,7 @@ dependencies = [
  "tool-flatten",
  "tool-hashrename",
  "tool-heic2jpg",
+ "tool-image-compress",
  "tool-image-merge",
  "toolbox-core",
  "windows-sys 0.59.0",
